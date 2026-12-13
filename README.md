@@ -2,7 +2,9 @@
 
 A first-person war between two cities, in the browser.
 
-Fight as a soldier, drive tanks, call artillery and aim the missile. The war runs as a simulation ten ticks a second while you move and fight at full frame rate. Play solo against the AI, or online where everyone builds the same war from the host's seed.
+Fight as a soldier, drive tanks, call artillery and aim the missile. The war runs as a simulation ten ticks a second while you move and fight at full frame rate. Play solo against the AI, or in matches of two to six players (1v1 to 3v3) where every browser runs the same lockstep simulation.
+
+**About multiplayer:** `game/net.js` talks to the live room of the page that hosts the game. When you run it yourself from this repository, it falls back to a stand-in room that only connects tabs in the same browser, which is handy for testing. Connecting it to a real WebSocket relay is a great contribution (see the issues).
 
 ## Run it locally
 
