@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ultimatum</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0f13">
+<meta name="description" content="Ultimatum: a first-person war between two cities. Fight as a soldier, drive tanks, call artillery and aim the missile.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Staatliches&family=Barlow+Condensed:wght@400;500;600;700&family=Special+Elite&display=swap">
+<style>
+/* Ultimatum — one committed dark world: a war-room plotting table over a live valley.
+   Layout: the 3D valley is the page; thin plates sit on its edges (resources top, command deck bottom, cables and alerts at the sides). */
+:root {
+  color-scheme: dark;
+  --ink: #0b0f13; --plate: rgba(11, 15, 19, .86); --plate-2: rgba(26, 32, 38, .94); --paper: #ebe5d5; --dim: rgba(235, 229, 213, .66); --faint: rgba(235, 229, 213, .24); --line: rgba(235, 229, 213, .16);
+  --brass: #d6b56b; --alert: #ff4b36; --ok: #86d99b; --west: #f2a33a; --east: #4fb0ff; --me: var(--west); --foe: var(--east);
+  --f-display: 'Staatliches', 'Impact', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif;
+  --f-ui: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --f-cable: 'Special Elite', 'Courier New', ui-monospace, monospace;
+  --shadow: 0 1px 3px rgba(0, 0, 0, .7);
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--ink); color: var(--paper); font-family: var(--f-ui); overflow: hidden; -webkit-text-size-adjust: 100%; }
+#app { position: fixed; inset: 0; overflow: hidden; background: var(--ink); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#app *, #app *::before, #app *::after { box-sizing: border-box; }
+#view, #over { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#view { touch-action: none; outline: none; }
+#over { pointer-events: none; }
+button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+h1, h2, h3, p, dl, dd, dt, ul, li { margin: 0; padding: 0; }
+ul { list-style: none; }
+[hidden] { display: none !important; }
+kbd { display: inline-block; min-width: 17px; padding: 2px 4px 1px; border: 1px solid var(--faint); font: 500 11px/1 var(--f-ui); letter-spacing: .04em; text-align: center; color: var(--paper); }
+.k { font: 600 11px/1 var(--f-ui); letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+.num { font-variant-numeric: tabular-nums; }
+
+#boot { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--ink); transition: opacity .7s ease; }
+#boot.done { opacity: 0; pointer-events: none; }
+#boot b { font: 400 clamp(44px, 9vw, 104px)/1 var(--f-display); letter-spacing: .12em; margin-right: -.12em; }
+#boot span { font: 500 13px/1 var(--f-ui); letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
+#fatal { position: absolute; left: 0; right: 0; bottom: 0; z-index: 99; max-height: 40%; overflow: auto; padding: 10px 16px; background: rgba(48, 10, 6, .92); color: #ffc0b6; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+
+/* ------------------------------------------------------------------ buttons */
+.btn { min-height: 44px; padding: 2px 20px 0; background: rgba(11, 15, 19, .6); border: 1px solid var(--faint); font: 600 15px/1 var(--f-ui); letter-spacing: .2em; text-transform: uppercase; color: var(--paper); transition: background .12s, border-color .12s; }
+.btn:hover { border-color: var(--paper); background: rgba(235, 229, 213, .1); }
+.btn.primary { background: var(--brass); border-color: var(--brass); color: #16120a; font-size: 17px; letter-spacing: .24em; min-height: 50px; }
+.btn.primary:hover { background: #e7c984; }
+.btn.danger { border-color: var(--alert); color: var(--alert); }
+.btn.danger:hover { background: rgba(255, 75, 54, .14); }
+.btn.small { min-height: 32px; font-size: 12px; padding: 1px 12px 0; letter-spacing: .16em; }
+.btn:disabled { opacity: .4; cursor: default; }
+.seg { display: flex; }
+.seg button { flex: 1 1 0; min-height: 36px; padding: 1px 6px 0; margin-left: -1px; background: transparent; border: 1px solid var(--faint); font: 600 13px/1 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.seg button:first-child { margin-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--ink); position: relative; }
+.field { display: grid; gap: 6px; }
+.field input { height: 38px; min-width: 0; padding: 0 10px; background: rgba(11, 15, 19, .6); border: 1px solid var(--faint); border-radius: 0; color: var(--paper); font: 600 16px/1 var(--f-ui); letter-spacing: .1em; text-transform: uppercase; }
+.field input::placeholder { color: var(--faint); }
+
+/* ------------------------------------------------------------------ home */
+#home { position: absolute; inset: 0; z-index: 20; display: flex; align-items: stretch; background: linear-gradient(90deg, rgba(7, 10, 13, .9) 0%, rgba(7, 10, 13, .72) 30%, rgba(7, 10, 13, 0) 62%), linear-gradient(0deg, rgba(7, 10, 13, .55) 0%, rgba(7, 10, 13, 0) 30%); }
+.home-main { width: min(580px, 100%); padding: clamp(18px, 5vh, 54px) clamp(18px, 4vw, 54px); display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 2vh, 18px); overflow-y: auto; }
+.eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font: 600 12px/1.2 var(--f-ui); letter-spacing: .24em; text-transform: uppercase; color: var(--dim); }
+.eyebrow b { padding: 4px 7px 3px; background: var(--alert); color: #16120a; font-weight: 700; letter-spacing: .12em; }
+.wordmark { font: 400 clamp(56px, min(14vw, 19vh), 132px)/.84 var(--f-display); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--paper); text-shadow: 0 2px 30px rgba(0, 0, 0, .4); }
+.premise { position: relative; padding-top: 14px; border-top: 1px solid var(--line); max-width: 30em; font: 500 clamp(16px, 1.5vw, 20px)/1.32 var(--f-ui); color: rgba(235, 229, 213, .9); text-wrap: balance; }
+.premise::before { content: ''; position: absolute; left: 0; top: -2px; width: 64px; height: 3px; background: var(--alert); }
+.home-id { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 420px; }
+.home-acts { display: grid; gap: 8px; max-width: 420px; }
+.home-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.home-row .field input { text-align: center; letter-spacing: .3em; }
+.home-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.netline { max-width: 44ch; padding-left: 10px; border-left: 2px solid var(--faint); font: 400 13px/1.4 var(--f-ui); color: var(--dim); }
+.netline[data-s="ready"] { border-left-color: var(--ok); } .netline[data-s="off"] { border-left-color: var(--brass); }
+
+/* ------------------------------------------------------------------ cards and panels over the game */
+.veil { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(7, 10, 13, .62); }
+#how, #settings { z-index: 40; }
+.card { width: min(460px, 100%); max-height: 100%; overflow: auto; padding: 24px 24px 22px; background: var(--plate-2); border: 1px solid var(--line); border-top: 3px solid var(--brass); }
+.card.wide { width: min(760px, 100%); }
+.card h2 { margin: 8px 0 10px; font: 400 clamp(34px, 7vw, 54px)/.9 var(--f-display); letter-spacing: .06em; }
+.card p { font: 400 15px/1.45 var(--f-ui); color: var(--dim); max-width: 60ch; }
+.card .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.card .acts.col { flex-direction: column; }
+.code { margin: 12px 0 6px; font: 400 clamp(54px, 12vw, 92px)/1 var(--f-display); letter-spacing: .22em; margin-right: -.22em; color: var(--brass); user-select: text; -webkit-user-select: text; }
+.seats { display: grid; gap: 6px; margin-top: 14px; }
+.seat { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 12px 8px; border-left: 3px solid var(--west); background: rgba(235, 229, 213, .05); font: 600 16px/1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; }
+.seat.east { border-left-color: var(--east); } .seat.empty { color: var(--dim); } .seat.empty b { font-weight: 400; }
+.seats.two { grid-template-columns: 1fr 1fr; }
+.tac.duel .tac-cmd { display: none; }
+.seg.multi { gap: 6px; } .seg.multi button { margin-left: 0; } .seg.multi button[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.stats tr.who td { font-size: 13px; letter-spacing: .02em; }
+.seat span { font: 400 12px/1 var(--f-ui); letter-spacing: .14em; color: var(--dim); }
+.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 22px; margin-top: 8px; }
+.how h3 { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font: 600 12px/1 var(--f-ui); letter-spacing: .24em; text-transform: uppercase; color: var(--brass); }
+.how p, .how li { font: 400 14px/1.45 var(--f-ui); color: rgba(235, 229, 213, .82); }
+.how li { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.how li span:first-child { white-space: nowrap; }
+.set-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.set-row input[type=range] { width: 100%; accent-color: var(--brass); }
+.stats { width: 100%; margin-top: 14px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.stats th { padding: 6px 0; font: 600 12px/1 var(--f-ui); letter-spacing: .16em; text-transform: uppercase; text-align: right; color: var(--dim); }
+.stats th:first-child, .stats td:first-child { text-align: left; }
+.stats td { padding: 7px 0 6px; border-top: 1px solid var(--line); font: 500 16px/1 var(--f-ui); text-align: right; }
+.stats td:first-child { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.stats .w { color: var(--west); } .stats .e { color: var(--east); }
+.end-win h2 { color: var(--brass); } .end-loss h2 { color: var(--alert); }
+
+
+.banner { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); text-align: center; white-space: nowrap; opacity: 0; pointer-events: none !important; transition: opacity .5s; }
+.banner.on { opacity: 1; }
+.banner b { display: block; font: 400 clamp(46px, 9vw, 120px)/.88 var(--f-display); letter-spacing: .1em; margin-right: -.1em; color: var(--alert); text-shadow: 0 4px 40px rgba(0, 0, 0, .7); }
+.banner span { display: block; margin-top: 10px; font: 500 15px/1.3 var(--f-ui); letter-spacing: .26em; text-transform: uppercase; }
+
+/* ------------------------------------------------------------------ in the field */
+#hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+.xh { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 7px; transition: opacity .12s; }
+.xh i { position: absolute; background: rgba(245, 240, 225, .94); box-shadow: 0 0 2px rgba(0, 0, 0, .95); }
+.xh i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--gap)); }
+.xh i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
+.xh i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-9px - var(--gap)); }
+.xh i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
+.xh b { position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: rgba(245, 240, 225, .94); }
+.xh.foe i, .xh.foe b { background: var(--alert); }
+.xh.hide { opacity: 0; }
+.hitm { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; background: linear-gradient(45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%); -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px); mask: radial-gradient(circle, transparent 6px, #000 7px); }
+.hitm.on { animation: hitm .24s ease-out; }
+.hitm.head { background: linear-gradient(45deg, transparent 44%, var(--alert) 44%, var(--alert) 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, var(--alert) 44%, var(--alert) 56%, transparent 56%); }
+@keyframes hitm { 0% { opacity: 1; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.3); } }
+.dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity .7s; }
+.dmg.on { opacity: 1; transition: none; }
+.dmg i { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; border-radius: 50%; border: 7px solid transparent; border-top-color: rgba(255, 64, 44, .9); filter: blur(1px); }
+.war { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.war .side { display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--f-ui); letter-spacing: .16em; text-transform: uppercase; }
+.war .bar { width: clamp(70px, 15vw, 190px); height: 7px; background: rgba(0, 0, 0, .55); outline: 1px solid var(--line); display: flex; }
+.war .bar i { display: block; height: 100%; width: 100%; background: var(--me); transition: width .5s; }
+.war .side.foe { flex-direction: row-reverse; }
+.war .side.foe .bar { justify-content: flex-end; }
+.war .side.foe .bar i { background: var(--foe); }
+.war .clock { text-align: center; }
+.war .clock b { display: block; margin-top: 2px; font: 400 24px/1 var(--f-display); letter-spacing: .08em; }
+.feed { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 500 14px/1.2 var(--f-ui); letter-spacing: .05em; max-width: 44vw; }
+.feed div { padding: 3px 9px; background: rgba(8, 11, 14, .58); border-right: 3px solid var(--dim); animation: feedin .25s ease-out; }
+.feed .me { border-color: var(--me); }
+.feed .foe { border-color: var(--foe); }
+.feed .big { border-color: var(--alert); color: #ffd9d2; }
+@keyframes feedin { from { opacity: 0; transform: translateX(16px); } }
+.say { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); max-width: 92vw; padding: 6px 13px 5px; background: rgba(8, 11, 14, .62); font: 600 14px/1.2 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; text-align: center; opacity: 0; transition: opacity .35s; }
+.say.on { opacity: 1; }
+.say.hot { color: #ffd6cc; box-shadow: inset 0 -2px 0 var(--alert); }
+.prompt { position: absolute; left: 50%; top: 63%; transform: translateX(-50%); font: 600 15px/2 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; text-align: center; width: max-content; max-width: 94vw; }
+.mwarn { position: absolute; z-index: 5; left: 50%; top: 33%; transform: translateX(-50%); padding: 7px 16px 6px; font: 700 17px/1 var(--f-ui); letter-spacing: .3em; text-transform: uppercase; color: #fff; background: rgba(200, 40, 24, .88); animation: mwarn .32s steps(2) infinite; }
+.mwarn.lk { background: rgba(200, 140, 24, .82); animation: none; }
+@keyframes mwarn { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mwarn { animation: none; } }
+.pickm { position: absolute; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 94vw); max-height: 88vh; display: flex; flex-direction: column; padding: 20px 22px 16px; background: rgba(18, 22, 26, .94); border-top: 3px solid var(--brass, #d2b062); pointer-events: auto; }
+.pickm h3 { font: 400 clamp(26px, 4.4vw, 44px)/1 var(--f-display); letter-spacing: .06em; margin: 4px 0 12px; color: var(--paper); }
+.pk-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; overflow: auto; padding-right: 4px; }
+.pk-g { grid-column: 1 / -1; margin-top: 8px; font: 600 11px/1 var(--f-ui); letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+.pk-row { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 8px 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(235, 229, 213, .16); color: var(--paper); cursor: pointer; font: inherit; }
+.pk-row kbd { grid-row: 1 / 3; }
+.pk-row b { font: 600 15px/1.2 var(--f-ui); letter-spacing: .06em; text-transform: uppercase; }
+.pk-row span { font: 500 12px/1.2 var(--f-ui); letter-spacing: .04em; color: var(--dim); }
+.pk-row[aria-selected="true"] { background: var(--paper); color: #14181b; border-color: var(--paper); }
+.pk-row[aria-selected="true"] span { color: #3a4046; }
+.pk-row:focus-visible { outline: 2px solid var(--brass, #d2b062); outline-offset: 2px; }
+.pk-hint { margin: 12px 0 0; font: 500 12px/1.4 var(--f-ui); letter-spacing: .06em; color: var(--dim); }
+@media (max-width: 560px) { .pk-list { grid-template-columns: 1fr; } }
+.prompt kbd { margin-right: 8px; padding: 4px 7px 3px; border-color: var(--paper); font-size: 13px; }
+.bl { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: flex-end; gap: 14px; }
+.mini { width: 172px; height: 172px; border-radius: 50%; overflow: hidden; outline: 1px solid var(--faint); background: rgba(8, 11, 14, .5); }
+.mini canvas { width: 100%; height: 100%; display: block; }
+.vit { min-width: 170px; padding-bottom: 4px; }
+.vit b { display: block; margin-top: 3px; font: 400 46px/.9 var(--f-display); letter-spacing: .03em; }
+.vit .bar { height: 6px; margin-top: 6px; background: rgba(0, 0, 0, .55); outline: 1px solid var(--line); }
+.vit .bar i { display: block; height: 100%; background: var(--paper); transition: width .15s; }
+.vit.low b { color: var(--alert); }
+.vit.low .bar i { background: var(--alert); }
+.br { position: absolute; right: 14px; bottom: 14px; text-align: right; }
+.ammo b { font: 400 58px/.85 var(--f-display); letter-spacing: .02em; }
+.ammo span { margin-left: 6px; font: 400 24px/1 var(--f-display); color: var(--dim); }
+.ammo.low b { color: var(--alert); }
+.slots { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.slot { position: relative; min-width: 64px; padding: 6px 7px 5px; background: rgba(8, 11, 14, .55); outline: 1px solid var(--line); text-align: left; overflow: hidden; }
+.slot span { display: block; margin-top: 5px; font: 600 11px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.slot em { position: absolute; right: 6px; top: 4px; font: 400 17px/1 var(--f-display); font-style: normal; }
+.slot i { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; background: rgba(235, 229, 213, .17); }
+.slot.on { outline-color: var(--paper); background: rgba(40, 46, 50, .7); }
+.slot.off { opacity: .4; }
+.slot.hot { outline: 2px solid var(--alert); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { background: rgba(120, 26, 16, .7); } }
+.dead { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(560px, 92vw); text-align: center; pointer-events: auto; }
+.dead h2 { font: 400 clamp(40px, 8vw, 92px)/.9 var(--f-display); letter-spacing: .08em; color: var(--alert); text-shadow: 0 4px 30px rgba(0, 0, 0, .7); }
+.dead.first h2 { color: var(--paper); }
+.dead p { margin: 10px 0 18px; font: 500 16px/1.35 var(--f-ui); letter-spacing: .1em; text-transform: uppercase; }
+.dead .acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.dead .wait { display: block; margin-top: 14px; min-height: 14px; font: 600 12px/1 var(--f-ui); letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+.tac { position: absolute; inset: 0; z-index: 15; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; background: rgba(6, 9, 12, .95); text-shadow: none; }
+.tac-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px 16px; text-align: center; }
+.tac-head h2 { font: 400 30px/1 var(--f-display); letter-spacing: .1em; }
+.tac-head p { font: 500 14px/1.3 var(--f-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.tac canvas { display: block; max-width: 100%; min-height: 0; flex: 0 1 auto; max-height: calc(100% - 120px); aspect-ratio: 104 / 60; outline: 1px solid var(--faint); background: #131b1f; cursor: crosshair; }
+.tac .acts { display: flex; gap: 10px; }
+.loading { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; background: var(--ink); text-align: center; }
+.loading b { font: 400 clamp(30px, 6vw, 68px)/1 var(--f-display); letter-spacing: .1em; }
+.loading span { font: 500 13px/1.4 var(--f-ui); letter-spacing: .24em; text-transform: uppercase; color: var(--dim); }
+.loading .bar { width: min(420px, 70vw); height: 4px; background: var(--line); }
+.loading .bar i { display: block; height: 100%; width: 0; background: var(--alert); }
+.obj { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); font: 600 12px/1 var(--f-ui); letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; color: var(--dim); }
+.obj b { color: var(--paper); font-weight: 700; }
+.scope { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0, transparent min(34vh, 34vw), rgba(0, 0, 0, .92) calc(min(34vh, 34vw) + 3px), #000 100%); }
+.scope::before, .scope::after { content: ''; position: absolute; left: 50%; top: 50%; background: rgba(0, 0, 0, .85); }
+.scope::before { width: min(68vh, 68vw); height: 1px; transform: translate(-50%, -50%); }
+.scope::after { width: 1px; height: min(68vh, 68vw); transform: translate(-50%, -50%); }
+.cls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 8px; }
+.cls button { padding: 8px 12px 7px; border: 1px solid var(--line); background: rgba(8, 11, 14, .7); font: 600 13px/1 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; }
+.cls button[aria-pressed="true"] { border-color: var(--brass); background: var(--brass); color: #16120a; text-shadow: none; }
+.ld { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; width: min(640px, 92vw); }
+.ld-row { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; text-align: left; }
+.ld .seg { display: flex; flex-wrap: wrap; } .ld .seg button { flex: 1 1 auto; min-height: 30px; font-size: 12px; background: rgba(11, 15, 19, .55); }
+.ld .cls-d { margin: 2px 0 0 !important; }
+.arm-cur { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-height: 34px; padding: 6px 30px 6px 12px; border: 1px solid var(--line); background: rgba(11, 15, 19, .6); text-align: left; position: relative; }
+.arm-cur b { font: 600 14px/1.2 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--paper); }
+.arm-cur span { font: 400 12px/1.2 var(--f-ui); letter-spacing: .04em; color: var(--dim); text-transform: none; }
+.arm-cur::after { content: ''; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--brass); border-bottom: 2px solid var(--brass); transform: translateY(-70%) rotate(45deg); }
+.arm-cur[aria-expanded="true"] { border-color: var(--brass); } .arm-cur[aria-expanded="true"]::after { transform: translateY(-20%) rotate(225deg); }
+.arm-list { max-height: min(40vh, 330px); overflow-y: auto; padding: 4px 10px 10px; border: 1px solid var(--line); border-top: 0; background: rgba(6, 9, 12, .82); text-align: left; overscroll-behavior: contain; }
+.arm-list h4 { margin: 10px 0 5px; font: 600 11px/1 var(--f-ui); letter-spacing: .2em; text-transform: uppercase; color: var(--brass); }
+.arm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 4px; }
+.arm-grid button { display: flex; flex-direction: column; gap: 2px; padding: 6px 9px; border: 1px solid var(--line); background: rgba(14, 19, 24, .7); text-align: left; font: 600 12.5px/1.15 var(--f-ui); letter-spacing: .05em; color: var(--paper); }
+.arm-grid button span { font: 400 11px/1.1 var(--f-ui); letter-spacing: .03em; color: var(--dim); }
+.arm-grid button[aria-pressed="true"] { border-color: var(--brass); background: var(--brass); color: #16120a; } .arm-grid button[aria-pressed="true"] span { color: #3a3018; }
+@media (hover: hover) { .arm-grid button:hover, .arm-cur:hover { border-color: var(--brass); } }
+@media (max-width: 620px) { .ld-row { grid-template-columns: 1fr; gap: 3px; } }
+.cls-d { margin: 0 0 14px !important; min-height: 1.4em; font-size: 14px !important; letter-spacing: .06em !important; text-transform: none !important; color: var(--dim); }
+.tac-body { display: flex; align-items: flex-start; justify-content: center; gap: 14px; min-height: 0; flex: 0 1 auto; max-width: 100%; overflow: auto; }
+.tac-body canvas { flex: none; max-width: none; max-height: none; }
+.tac-cmd { width: 232px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--plate-2); border: 1px solid var(--line); border-top: 3px solid var(--brass); overflow: auto; }
+.tac-cmd h3 { font: 400 20px/1 var(--f-display); letter-spacing: .1em; }
+.tac-cmd .seg { display: grid; grid-template-columns: 1fr 1fr; }
+.tac-cmd .seg button { padding: 7px 4px 6px; font-size: 12px; border-left-width: 1px; margin: -1px 0 0 -1px; }
+.tac-cmd p { font: 400 12px/1.35 var(--f-ui); color: var(--dim); }
+.veil.eu { padding: 0; align-items: stretch; justify-content: stretch; background: rgba(6, 9, 12, .97); }
+.eu-wrap { width: 100%; height: 100%; display: flex; overflow: auto; }
+.eu-main { flex: 1; display: flex; gap: 14px; padding: 14px; min-height: 0; } .eu-main[hidden], .eu-pick[hidden] { display: none; }
+.eu-map { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; } .eu-map canvas { width: 100%; display: block; outline: 1px solid var(--faint); cursor: pointer; }
+.eu-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 9px; padding: 14px; background: var(--plate-2); border: 1px solid var(--line); border-top: 3px solid var(--brass); overflow: auto; text-align: left; }
+.eu-side h2 { font: 400 30px/1 var(--f-display); letter-spacing: .08em; } .eu-side h3 { font: 400 19px/1.1 var(--f-display); letter-spacing: .08em; }
+.eu-d, .eu-info, .eu-war p { font: 400 13px/1.45 var(--f-ui); color: var(--dim); } .eu-info b { color: var(--paper); font-weight: 600; }
+.eu-acts, .eu-war, .eu-foot { display: flex; flex-direction: column; gap: 6px; } .eu-acts[hidden], .eu-war[hidden] { display: none; } .eu-side .btn { width: 100%; }
+.eu-war { padding: 10px; border: 1px solid var(--faint); } .eu-war input { width: 100%; }
+.eu-log { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 0; list-style: none; overflow: auto; font: 400 12px/1.4 var(--f-ui); color: var(--dim); } .eu-log li { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.06); } .eu-log li:first-child { color: var(--paper); }
+.eu-over { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); padding: 18px; background: rgba(8, 11, 14, .96); border: 1px solid var(--line); border-top: 3px solid var(--alert); text-align: center; display: flex; flex-direction: column; gap: 10px; } .eu-over[hidden] { display: none; }
+.eu-over h3 { font: 400 24px/1.1 var(--f-display); letter-spacing: .08em; } .eu-over p { font: 400 14px/1.4 var(--f-ui); color: var(--dim); } .eu-over .acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.eu-over .bar { height: 6px; background: rgba(255,255,255,.12); } .eu-over .bar i { display: block; height: 100%; width: 0; background: var(--brass); }
+.eu-pick { margin: auto; padding: 24px; max-width: 860px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; } .eu-pick h2 { font: 400 40px/1 var(--f-display); letter-spacing: .08em; } .eu-pick p { font: 400 15px/1.45 var(--f-ui); color: var(--dim); max-width: 620px; }
+.eu-lands { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; width: 100%; }
+.eu-lands button { display: flex; align-items: center; gap: 9px; padding: 9px 10px; background: rgba(11, 15, 19, .6); border: 1px solid var(--faint); color: var(--paper); font: 600 14px/1.1 var(--f-ui); letter-spacing: .06em; text-align: left; } .eu-lands button:hover { border-color: var(--paper); }
+.eu-lands i { width: 16px; height: 16px; flex: none; border: 1px solid rgba(0,0,0,.5); } .eu-lands span { flex: 1; } .eu-lands em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--dim); }
+@media (max-width: 820px) { .eu-main { flex-direction: column; } .eu-side { width: auto; } }
+.tac-cmd .tab { display: flex; flex-direction: column; gap: 9px; } .tac-cmd .tab[hidden] { display: none; }
+.tac-cmd .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+.tac-cmd .tabs button { min-height: 30px; padding: 2px 2px 0; margin: -1px 0 0 -1px; background: transparent; border: 1px solid var(--faint); font: 600 11px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.tac-cmd .tabs button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: #16120a; }
+.tac-cmd p.big { font: 600 15px/1.2 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--paper); }
+.tac-cmd p.stat { font: 500 12px/1.5 var(--f-ui); letter-spacing: .06em; color: var(--paper); white-space: pre-line; }
+.tac-cmd .list { display: flex; flex-direction: column; max-height: 42vh; overflow: auto; }
+.tac-cmd .list button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 30px; padding: 5px 7px 4px; margin-top: -1px; background: transparent; border: 1px solid var(--faint); font: 600 12px/1.15 var(--f-ui); letter-spacing: .06em; color: var(--paper); text-align: left; }
+.tac-cmd .list button i { font-style: normal; color: var(--brass); white-space: nowrap; }
+.tac-cmd .list button:hover:not(:disabled) { border-color: var(--paper); position: relative; }
+.tac-cmd .list button[aria-pressed="true"] { background: var(--paper); color: var(--ink); } .tac-cmd .list button[aria-pressed="true"] i { color: var(--ink); }
+.tac-cmd .list button:disabled { opacity: .42; cursor: default; }
+.tac-cmd .list button.done { opacity: .6; } .tac-cmd .list button.done i { color: var(--dim); }
+.tac-cmd .btn.small { width: 100%; }
+.mlist { display: grid; gap: 6px; margin: 12px 0; }
+.mlist button { display: flex; align-items: baseline; gap: 12px; padding: 9px 12px 8px; border: 1px solid var(--line); background: rgba(235, 229, 213, .04); text-align: left; font: 600 16px/1.1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; }
+.mlist button span { font: 500 12px/1 var(--f-ui); letter-spacing: .14em; color: var(--dim); }
+.mlist button i { margin-left: auto; font-style: normal; font-size: 12px; letter-spacing: .14em; color: var(--ok); }
+.mlist button[aria-pressed="true"] { border-color: var(--brass); background: rgba(214, 181, 107, .14); }
+.mbrief { padding: 12px 14px; border-left: 3px solid var(--alert); background: rgba(235, 229, 213, .05); }
+.mbrief h3 { font: 400 26px/1 var(--f-display); letter-spacing: .08em; }
+.mbrief p { margin-top: 8px; max-width: none; color: rgba(235, 229, 213, .86); }
+.mbrief .goal { color: var(--paper); font-weight: 600; }
+.pick { display: grid; gap: 6px; margin: 6px 0 14px; }
+.pick .seg { display: flex; flex-wrap: wrap; }
+.pick .seg button { flex: 1 1 auto; }
+.netwait { position: absolute; left: 50%; top: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: rgba(8, 11, 14, .84); outline: 1px solid var(--line); font: 600 13px/1.2 var(--f-ui); letter-spacing: .16em; text-transform: uppercase; pointer-events: auto; }
+.names { position: absolute; inset: 0; overflow: hidden; }
+.names span { position: absolute; transform: translate(-50%, -100%); font: 600 12px/1 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--foe); white-space: nowrap; }
+.names span.me { color: var(--me); }
+.touch { position: absolute; inset: 0; pointer-events: none; }
+.touch > * { position: absolute; pointer-events: auto; touch-action: none; }
+.t-look { right: 0; top: 0; width: 58%; height: 100%; }
+.t-stick { left: 0; bottom: 0; width: 42%; height: 62%; }
+.t-stick i, .t-stick b { position: absolute; border-radius: 50%; display: none; pointer-events: none; }
+.t-stick i { width: 116px; height: 116px; margin: -58px; outline: 2px solid var(--faint); background: rgba(235, 229, 213, .05); }
+.t-stick b { width: 48px; height: 48px; margin: -24px; background: rgba(235, 229, 213, .38); }
+.t-stick.on i, .t-stick.on b { display: block; }
+.tb { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 2px solid var(--faint); background: rgba(8, 11, 14, .45); font: 600 11px/1 var(--f-ui); letter-spacing: .06em; text-transform: uppercase; text-shadow: none; }
+.tb:active, .tb.on { background: rgba(235, 229, 213, .28); }
+#t-fire { right: 20px; bottom: 92px; width: 86px; height: 86px; border-color: var(--alert); }
+#t-ads { right: 122px; bottom: 58px; }
+#t-jump { right: 28px; bottom: 196px; }
+#t-reload { right: 116px; bottom: 132px; }
+#t-swap { right: 102px; bottom: 206px; }
+#t-gren { right: 194px; bottom: 24px; }
+#t-use { right: 186px; bottom: 98px; }
+#t-strike { right: 176px; bottom: 172px; }
+#t-air { right: 250px; bottom: 150px; }
+#t-map { left: 14px; top: 58px; }
+#t-pause { left: 78px; top: 58px; }
+.is-touch .slots, .is-touch .prompt kbd { display: none; }
+.is-touch .br { bottom: auto; top: 58px; }
+.is-touch .ammo b { font-size: 40px; }
+.is-touch .bl { left: 14px; bottom: auto; top: 122px; flex-direction: column; align-items: flex-start; gap: 8px; }
+.is-touch .mini { width: 112px; height: 112px; }
+.is-touch .vit b { font-size: 30px; }
+@media (max-width: 760px) {
+  .tac-body { flex-direction: column; } .tac-cmd { width: auto; } .tac-cmd .tabs { grid-template-columns: repeat(5, 1fr); } .tac-cmd .list { max-height: 30vh; }
+  .war .side b { display: none; } .feed { top: 52px; font-size: 12px; } .mini { width: 124px; height: 124px; } .slot { min-width: 52px; } .vit { min-width: 120px; }
+  #home { background: linear-gradient(0deg, rgba(7, 10, 13, .92) 0%, rgba(7, 10, 13, .78) 60%, rgba(7, 10, 13, .3) 100%); }
+}
+@media (max-height: 560px) { .premise { display: none; } .wordmark { font-size: clamp(40px, 15vh, 90px); } }
+@media (prefers-reduced-motion: reduce) { .slot.hot, .hitm.on { animation: none; } .banner, #boot { transition-duration: .01ms; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="view" tabindex="0" aria-label="The battlefield"></canvas>
+
+  <div id="hud" hidden>
+    <div class="names" id="names"></div>
+    <div class="xh" id="xh"><i></i><i></i><i></i><i></i><b></b></div>
+    <div class="hitm" id="hitm"></div>
+    <div class="dmg" id="dmg"><i></i></div>
+    <div class="war">
+      <div class="side me"><b id="w-me-n">Harlow</b><div class="bar"><i id="w-me"></i></div></div>
+      <div class="clock"><span class="k" id="w-k">At war</span><b class="num" id="w-clock">00:00</b></div>
+      <div class="side foe"><b id="w-foe-n">Vantar</b><div class="bar"><i id="w-foe"></i></div></div>
+    </div>
+    <div class="obj" id="obj"></div>
+    <div class="scope" id="scope" hidden></div>
+    <div class="feed" id="feed" aria-live="polite"></div>
+    <div class="say" id="say"></div>
+    <div class="banner" id="banner"><b></b><span></span></div>
+    <div class="prompt" id="prompt" hidden></div>
+    <div class="mwarn" id="mwarn" hidden>Missile</div>
+    <div class="pickm" id="pickm" hidden>
+      <span class="k">Deploy at headquarters</span>
+      <h3>On foot, or in a machine</h3>
+      <div class="pk-list" id="pk-list"></div>
+      <p class="pk-hint">Arrow keys or W and S to choose, Enter or F to take it, Esc to go back. Or press its number, or click it.</p>
+    </div>
+    <div class="bl">
+      <div class="mini"><canvas id="mini" width="344" height="344" aria-label="Radar"></canvas></div>
+      <div class="vit" id="vit"><span class="k" id="hp-k">Health</span><b class="num" id="hp-v">100</b><div class="bar"><i id="hp-bar"></i></div></div>
+    </div>
+    <div class="br">
+      <div class="ammo" id="ammo"><b class="num" id="am-mag">30</b><span class="num" id="am-res"></span></div>
+      <div class="k" id="am-name">KR-7 rifle</div>
+      <div class="slots">
+        <div class="slot" id="sl-1"><kbd>1</kbd><span id="sl-1t">Rifle</span></div>
+        <div class="slot" id="sl-2"><kbd>2</kbd><em id="sl-2n"></em><span id="sl-2t">Rockets</span></div>
+        <div class="slot" id="sl-g"><kbd>G</kbd><em id="sl-gn">3</em><span id="sl-gt">Grenade</span></div>
+        <div class="slot" id="sl-q"><kbd>Q</kbd><span>Artillery</span><i></i></div>
+        <div class="slot" id="sl-b"><kbd>B</kbd><span>Bombers</span><i></i></div>
+        <div class="slot" id="sl-m"><kbd>M</kbd><span>Missile</span><i></i></div>
+      </div>
+    </div>
+    <div class="dead" id="dead" hidden>
+      <h2 id="dead-h">You are down</h2>
+      <p id="dead-p"></p>
+      <div class="cls" id="cls" role="group" aria-label="Soldier class"></div>
+      <p class="cls-d" id="cls-d"></p>
+      <div class="ld" id="ld"></div>
+      <div class="acts"><button class="btn primary" id="dp-front">Deploy at the front</button><button class="btn" id="dp-city">Deploy at headquarters</button><button class="btn" id="dp-map">Pick a squad on the map</button></div>
+      <span class="wait" id="dead-t"></span>
+    </div>
+    <div class="netwait" id="netwait" hidden><span id="nw-text">Waiting for the other player</span></div>
+    <div class="touch" id="touch" hidden>
+      <div class="t-look" id="t-look"></div>
+      <div class="t-stick" id="t-stick"><i></i><b></b></div>
+      <button class="tb" id="t-fire">Fire</button><button class="tb" id="t-ads">Aim</button><button class="tb" id="t-jump">Jump</button><button class="tb" id="t-reload">Load</button><button class="tb" id="t-swap">Swap</button>
+      <button class="tb" id="t-gren">Nade</button><button class="tb" id="t-use">Tank</button><button class="tb" id="t-strike">Arty</button><button class="tb" id="t-air">Air</button><button class="tb" id="t-map">Map</button><button class="tb" id="t-pause">Menu</button>
+    </div>
+    <div class="tac" id="tac" hidden>
+      <div class="tac-head"><h2 id="tac-h">Tactical map</h2><p id="tac-p"></p></div>
+      <div class="tac-body">
+        <canvas id="tac-c" width="1248" height="720"></canvas>
+        <div class="tac-cmd" id="tac-cmd">
+          <div class="tabs" id="tac-tabs" role="tablist"><button data-t="orders" aria-pressed="true">Orders</button><button data-t="squads">Squads</button><button data-t="build">Build</button><button data-t="army">Army</button><button data-t="lab">Research</button></div>
+          <div class="tab" id="tb-orders">
+            <h3>Orders to the army</h3>
+            <div><span class="k">Posture</span><div class="seg" id="cm-stance"><button data-v="0">Attack in waves</button><button data-v="1">Hold and defend</button><button data-v="2" style="grid-column:1/3">All-out assault</button></div></div>
+            <div><span class="k">Route</span><div class="seg" id="cm-lane"><button data-v="-1">Staff decides</button><button data-v="0">North</button><button data-v="1">Centre</button><button data-v="2">South</button></div></div>
+            <div><span class="k">Build more</span><div class="seg" id="cm-mix"><button data-v="0">Balanced</button><button data-v="1">Infantry</button><button data-v="2">Armour</button><button data-v="3">Guns</button></div></div>
+            <p>Click one of your squads on the map to fight beside it.</p>
+          </div>
+          <div class="tab" id="tb-squads" hidden>
+            <h3>Your squads</h3>
+            <p class="big" id="sq-n">None selected</p>
+            <p>Drag a box over your squads, or click them one at a time. Then click where they should go. They hold that ground for a minute and a half, then the staff takes them back.</p>
+            <button class="btn small" id="sq-near">Select those near me</button><button class="btn small" id="sq-none">Clear selection</button><button class="btn small" id="sq-free">Hand all back to the staff</button>
+          </div>
+          <div class="tab" id="tb-build" hidden>
+            <h3>The city</h3>
+            <p class="stat" id="ec-stat"></p>
+            <div><span class="k">Who runs the city</span><div class="seg" id="cm-eco"><button data-v="1">The staff</button><button data-v="0">I do</button></div></div>
+            <div class="list" id="bl-list"></div>
+            <p id="bl-tip">Choose a building, then click a free spot touching one of your roads. Click one of your buildings to upgrade or sell it.</p>
+            <div id="bl-sel" hidden><p class="big" id="bl-name"></p><button class="btn small" id="bl-up">Upgrade</button><button class="btn small" id="bl-road">Lay a road here</button><button class="btn small danger" id="bl-sell">Sell</button></div>
+          </div>
+          <div class="tab" id="tb-army" hidden>
+            <h3>The army</h3>
+            <p class="stat" id="ar-stat"></p>
+            <div class="list" id="ar-list"></div>
+            <p>Each click orders one. It leaves the barracks or the war factory when it is ready.</p>
+          </div>
+          <div class="tab" id="tb-lab" hidden>
+            <h3>Research</h3>
+            <p class="stat" id="rs-stat"></p>
+            <div class="list" id="rs-list"></div>
+            <button class="btn small" id="rs-icbm" hidden>Build a missile</button>
+          </div>
+        </div>
+      </div>
+      <div class="acts"><button class="btn primary" id="tac-go" hidden>Deploy with this squad</button><button class="btn danger" id="tac-fire" hidden>Launch</button><button class="btn" id="tac-x">Back to the fight</button></div>
+    </div>
+  </div>
+
+  <div class="veil eu" id="europe" hidden>
+    <div class="eu-wrap">
+      <div class="eu-pick" id="eu-pick" hidden>
+        <span class="k">September 1939</span>
+        <h2>Choose your country</h2>
+        <p>Every country in Europe stands alone. Take your neighbours' provinces one battle at a time: fight each battle yourself, or leave it to your staff.</p>
+        <div class="eu-lands" id="eu-lands"></div>
+        <div class="acts"><button class="btn" id="eu-x2" onclick="document.getElementById('eu-x').click()">Back</button></div>
+      </div>
+      <div class="eu-main" id="eu-main">
+        <div class="eu-map"><canvas id="eu-c"></canvas>
+          <div class="eu-over" id="eu-sim" hidden><p id="eu-sim-t"></p><div class="bar"><i id="eu-sim-bar"></i></div></div>
+          <div class="eu-over" id="eu-ask" hidden><h3 id="eu-ask-h"></h3><p id="eu-ask-p"></p><div class="acts"><button class="btn primary" id="eu-ask-f">Fight it yourself</button><button class="btn" id="eu-ask-s">Leave it to the staff</button></div></div>
+        </div>
+        <div class="eu-side">
+          <span class="k">Conquest of Europe</span>
+          <h2 id="eu-h"></h2>
+          <p class="eu-d" id="eu-d"></p>
+          <p class="eu-info" id="eu-info"></p>
+          <div class="eu-acts" id="eu-acts" hidden><button class="btn small" id="eu-div">Raise a division (100)</button><button class="btn small" id="eu-fac">Build a factory (220)</button><button class="btn small" id="eu-fort">Fortify (150)</button></div>
+          <div class="eu-war" id="eu-war" hidden><h3 id="eu-war-h"></h3><p id="eu-war-p"></p><input type="range" id="eu-n" min="1" max="1" value="1" aria-label="Divisions to send">
+            <button class="btn primary" id="eu-fight">Fight it yourself</button><button class="btn" id="eu-auto">Let the staff fight it</button><button class="btn" id="eu-move">March</button></div>
+          <ul class="eu-log" id="eu-log"></ul>
+          <div class="eu-foot"><button class="btn primary" id="eu-end">End the month</button><button class="btn small" id="eu-new">New country</button><button class="btn small" id="eu-x">Back to the menu</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="home">
+    <div class="home-main">
+      <div class="eyebrow"><b>Two cities</b><span>One river</span><span>No second place</span></div>
+      <h1 class="wordmark">Ultimatum</h1>
+      <p class="premise">Command an army from the map, then pick up a weapon and fight beside it. Eight battles of the Second World War and a Europe to conquer; beaches, trenches, fortresses, ruined towns, river valleys and a strait fought over by warships; six kinds of soldier and 88 real weapons from 1895 to today; any tank, gun, aircraft or ship to crew; alone, or one, two or three a side with friends.</p>
+      <div class="home-id">
+        <label class="field"><span class="k">Your name</span><input id="in-name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Soldier"></label>
+      </div>
+      <div class="home-acts">
+        <button class="btn primary" id="go-camp">Campaign: 1942 to 1945</button>
+        <button class="btn" id="go-eu">Conquest of Europe: 1939</button>
+        <button class="btn" id="go-solo">Skirmish: 1v1 duel, 2v2, 3v3</button>
+        <button class="btn" id="go-host">Host online: 1v1 duel, 2v2, 3v3</button>
+        <div class="home-row"><label class="field"><input id="in-code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Match code"></label><button class="btn" id="go-join">Join</button></div>
+      </div>
+      <p class="netline" id="netline" data-s="wait">Checking the line for online play.</p>
+      <div class="home-links"><button class="btn small" id="go-how">How to play</button><button class="btn small" id="go-set">Settings</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="lobby" hidden>
+    <div class="card">
+      <span class="k" id="lb-k">Online match</span>
+      <div class="code" id="lb-code">----</div>
+      <p id="lb-text">Give this code to the others. They open this page, type the code and press Join.</p>
+      <div class="pick" id="lb-cfg" hidden><span class="k">Soldiers on each side</span><div class="seg" id="lb-mode"></div><div class="pick" id="lb-duel-w" hidden style="margin:8px 0 0"><span class="k">Heavy weapons in the duel (any mix)</span><div class="seg multi" id="lb-duel"></div></div><span class="k" style="margin-top:8px">Battlefield</span><div class="seg" id="lb-map"></div></div>
+      <div class="seats two" id="lb-seats"></div>
+      <div class="acts"><button class="btn primary" id="lb-start" disabled>Start the war</button><button class="btn" id="lb-side" hidden>Change side</button><button class="btn" id="lb-link">Copy invite link</button><button class="btn" id="lb-leave">Leave</button></div>
+      <label class="field" id="lb-url-w" hidden style="margin-top:12px"><span class="k">Invite link</span><input id="lb-url" readonly style="text-transform:none;letter-spacing:0;font-weight:400;font-size:13px"></label>
+    </div>
+  </div>
+
+  <div class="veil" id="camp" hidden>
+    <div class="card wide">
+      <span class="k">Campaign &middot; The Second World War</span>
+      <h2>Choose the battle</h2>
+      <div class="mlist" id="cp-list"></div>
+      <div class="mbrief" id="cp-brief"></div>
+      <div class="acts"><button class="btn primary" id="cp-start">Take command</button><button class="btn" id="cp-x">Back</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="skirm" hidden>
+    <div class="card wide">
+      <span class="k">Skirmish</span>
+      <h2>Choose the ground</h2>
+      <div class="pick"><span class="k">Soldiers on each side</span><div class="seg" id="sk-team"></div><p id="sk-team-note"></p></div>
+      <div class="pick" id="sk-duel-w" hidden><span class="k">Heavy weapons in the duel (any mix)</span><div class="seg multi" id="sk-duel"></div></div>
+      <div class="pick"><span class="k">Battlefield</span><div class="seg" id="sk-map"></div><p id="sk-note"></p></div>
+      <div class="pick"><span class="k">Light and weather</span><div class="seg" id="sk-look"></div></div>
+      <div class="acts"><button class="btn primary" id="sk-start">Start the war</button><button class="btn" id="sk-x">Back</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="how" hidden>
+    <div class="card wide">
+      <span class="k">Field manual</span>
+      <h2>How to play</h2>
+      <div class="how">
+        <section><h3>The goal</h3><p>Destroy every enemy position, or in some battles hold your own until time runs out. Both armies fight on their own; you command yours and fight in it.</p></section>
+        <section><h3>Command</h3><p>Open the map with M. Tell the army to attack in waves, hold, or go all out; which route to take; and what to build more of. Click a squad to fight beside it.</p></section>
+        <section><h3>1v1: the duel</h3><p>A 1v1 has no armies and no computer soldiers: only the two players, a headquarters each, and the heavy weapons you choose before it starts: Ground (tanks and guns), Air (seven aircraft in the hangar) and Sea (two destroyers and a cruiser, always on The Strait), in any mix. Every machine waits until someone gets in. Walk up to a tank, gun or ship and press F; stand at the airfield and press the number of an aircraft. Destroy their headquarters and you win; damage to it is never repaired. After twelve minutes the higher score wins: a point for killing the other player or destroying the machine he is in. A destroyed machine is replaced at its base twenty seconds later; an empty one scores nothing. Jump out of an aircraft and it comes down. There is no artillery or bomber strike to call and nothing to build. Playing alone, the computer takes one enemy machine at a time, as a player would.</p></section>
+        <section><h3>2v2 and 3v3</h3><p>A war can also have two or three soldiers on each side, with the full armies. In a skirmish you choose the size and computer soldiers take every other place. Online, the host chooses the size and the battlefield, gives the code to up to five other people, and computer soldiers take any place nobody sits in. A side shares one army, one artillery battery and one flight of bombers: anyone on it can open the map and give the orders, and each of you can take squads of your own with T. Team-mates show their names in your colour. Your own grenades and rockets can hurt you but not your team. If someone leaves, a computer soldier takes over their place and the war goes on; if the host's line is lost, everyone carries on alone against the computer. On The Strait and Tank Country the fighting is on the ground, in the air and at sea at once.</p></section>
+        <section><h3>Six soldiers, 88 real weapons</h3><p>Rifleman, Assault, Gunner, Marksman, Engineer and Flame trooper each carry two weapons and something to throw. Whenever you deploy, pick each weapon by name: rifles from the Mosin-Nagant to the SCAR, the AK-47 and M16, the MG 42 and M249, pistols, shotguns, sniper rifles, the Bazooka, RPG-7 and Javelin. Rate of fire, magazine and reload follow the real weapon. In the campaign you are issued only what existed by 1945.</p></section>
+        <section><h3>Guided missiles</h3><p>The Stinger and Strela follow an aircraft, the Javelin a vehicle. Put the crosshair on the target until the screen says it is locked, then fire. Fired without a lock they fly straight.</p></section>
+        <section><h3>Grenades and mines</h3><p>Hold G and a dotted arc shows where the throw will land; let go to throw. Press 3 to change between fragmentation, smoke, fire bottles, anti-tank grenades, demolition charges and mines, depending on your soldier. Smoke hides whoever stands in it. Mines are buried at your feet and wait for the other side.</p></section>
+        <section><h3>Crew anything</h3><p>Walk up to any friendly tank, heavy tank, artillery gun, rocket truck, anti-tank gun or howitzer and press F to take it over. Guns that lob shells land them where you aim on the ground. Every tank also carries a machine gun: hold Space. Tanks run by the staff use theirs on infantry and low aircraft.</p></section>
+        <section><h3>The air</h3><p>Research Aviation and build an airfield, and fighters, ground-attack aircraft, bombers and heavy bombers fly for you; the Jet Age adds jet fighters and attack helicopters, Precision Weapons the strike fighter and the attack drone, Stealth the stealth fighter and the stealth bomber. Stand at your airfield and press the number shown beside the aircraft you want, or choose one when you deploy at headquarters. Look where you want to go and she banks round to follow; W and S are the throttle. Fire shoots the guns, or drops bombs from a bomber onto the ring shown on the ground. Space is the second weapon: a bomb from a ground-attack aircraft, a guided missile from a jet or strike fighter once the screen says it is locked, rockets from a helicopter. G drops a laser-guided bomb from a strike fighter, stealth bomber or drone: it steers onto the spot you are looking at, or onto a vehicle you have locked. From the air a bomb or missile aimed anywhere on a building's plot bursts on the building. C drops flares. A helicopter slows to a hover; look up to climb and down to descend. F bails you out under a parachute. A drone is flown by remote control: lose it and you are still standing at the airfield.</p></section>
+        <section><h3>Radar, stealth and missiles</h3><p>By eye you see an aircraft on your scope only within about 260 metres. A Radar Station (research Radar) puts every enemy aircraft on your scope and your map and lets SAM Launchers reach nearly three times as far; a jet also carries a radar of its own. Stealth aircraft stay off every radar, and no missile can lock them, until they are within 150 metres. When a launcher is holding you the screen says RADAR LOCK; when a missile is in the air it says MISSILE and sounds a warning: press C for flares, which pull four missiles in five away for a couple of seconds. Each aircraft carries six. Destroy the other side's radar station and their missiles go short-sighted.</p></section>
+        <section><h3>Real names</h3><p>Every army calls its machines by their own names: a Sherman, T-34, Panzer IV or Cromwell is the same kind of tank under a different flag, and Modern Armour turns it into an Abrams, T-72, Leopard 2 or Challenger 2. The campaign stays in 1942 to 1945.</p></section>
+        <section><h3>The sea</h3><p>On The Strait each side holds a coast with a naval base. Destroyers and a cruiser fight for the water and shell the shore. Stand at your shipyard, or swim out to a ship, and press F to take her: W and S are the engines, A and D the helm, and the guns land their shells where you aim.</p></section>
+        <section><h3>Your own squads</h3><p>Press T and the squads near you fall in behind you. Press V to send them where you are looking; they hold there for a while. X hands them back to the staff. On the map you can also pick squads and send them anywhere.</p></section>
+        <section><h3>Support</h3><p>Artillery (Q) and bombers (B) land where your crosshair points, then need time to return. In a skirmish your city may arm a missile: aim it on the map.</p></section>
+        <section><h3>Controls, with or without a mouse</h3><ul><li><span>Move, sprint</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Shift</kbd></span></li><li><span>Look</span><span>Mouse, or <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></span></li><li><span>Fire (hold)</span><span>Left button, or <kbd>Enter</kbd> or <kbd>/</kbd></span></li><li><span>Aim down the sights</span><span>Right button, or <kbd>.</kbd> to raise and lower</span></li><li><span>Snap onto the nearest enemy in view (keyboard players)</span><span><kbd>E</kbd></span></li><li><span>Weapons</span><span><kbd>1</kbd> <kbd>2</kbd> or wheel</span></li><li><span>Reload</span><span><kbd>R</kbd></span></li><li><span>Throw: hold to aim, let go</span><span><kbd>G</kbd></span></li><li><span>Change what you throw or lay</span><span><kbd>3</kbd></span></li><li><span>Artillery, bombers</span><span><kbd>Q</kbd> <kbd>B</kbd></span></li><li><span>Vehicle or gun in / out</span><span><kbd>F</kbd></span></li><li><span>In an aircraft: second weapon, guided bomb, flares</span><span><kbd>Space</kbd> <kbd>G</kbd> <kbd>C</kbd></span></li><li><span>Squads: follow, go, release</span><span><kbd>T</kbd> <kbd>V</kbd> <kbd>X</kbd></span></li><li><span>Map and orders</span><span><kbd>M</kbd></span></li><li><span>Jump, crouch</span><span><kbd>Space</kbd> <kbd>C</kbd></span></li><li><span>Menu</span><span><kbd>Esc</kbd></span></li></ul><p>All the fighting works from the keyboard alone: looking, aiming, firing, flying and choosing a machine. A tap on an arrow key is a small correction; hold it and the turn speeds up. If you look with the arrow keys the game helps your aim: the turn slows when the crosshair crosses an enemy, the crosshair leans onto him while you turn and for a moment after you fire, and E jumps it onto the nearest enemy you can see. None of that happens for a player who is moving a mouse or a trackpad. You can switch the help off in Settings; there too, Keyboard only makes the game ignore the mouse and trackpad while you fight, so a brush of the palm cannot turn your head or fire your gun. The arrow keys no longer move you: use W, A, S and D. The menus, the class buttons and the orders map still take a click or a tap on the trackpad.</p></section>
+        <section><h3>Deploying in a machine</h3><p>Press Deploy at headquarters (or 2) and a list opens: on foot, or any aircraft, tank, gun or ship of yours that is standing free. Pick one with the arrow keys and Enter, its number, or a click, and you start the battle inside it.</p></section>
+        <section><h3>Touch</h3><p>Left thumb moves, right thumb looks. The buttons on the right fire, aim, jump, reload, swap weapon, throw, enter a tank, aircraft or ship and call artillery. At an airfield or shipyard the bombers button takes the bomber or the cruiser. Squad orders and changing what you throw need a keyboard for now.</p></section>
+      </div>
+      <div class="acts"><button class="btn primary" id="how-x">Understood</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="settings" hidden>
+    <div class="card">
+      <span class="k">Settings</span>
+      <h2>Options</h2>
+      <div class="set-row"><span class="k">Graphics</span><div class="seg" id="seg-q" role="group" aria-label="Graphics quality"><button data-v="low" aria-pressed="false">Fast</button><button data-v="medium" aria-pressed="false">Balanced</button><button data-v="high" aria-pressed="false">Full</button></div></div>
+      <div class="set-row"><label class="k" for="set-sens">Look speed</label><input type="range" id="set-sens" min="30" max="250" value="100"></div>
+      <div class="set-row"><label class="k" for="set-assist">Aim help for keyboard players</label><input type="checkbox" id="set-assist" checked></div>
+      <div class="set-row"><label class="k" for="set-kb">Keyboard only: ignore the mouse and trackpad in battle</label><input type="checkbox" id="set-kb"></div>
+      <div class="set-row"><label class="k" for="set-vol">Sound volume</label><input type="range" id="set-vol" min="0" max="100" value="70"></div>
+      <div class="set-row"><label class="k" for="set-mus">Music volume</label><input type="range" id="set-mus" min="0" max="100" value="55"></div>
+      <div class="acts"><button class="btn primary" id="set-x">Done</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="pause" hidden>
+    <div class="card">
+      <span class="k" id="pz-k">Paused</span>
+      <h2>Stand by</h2>
+      <div class="acts col"><button class="btn primary" id="pz-resume">Back to the fight</button><button class="btn" id="pz-how">How to play</button><button class="btn" id="pz-set">Settings</button><button class="btn danger" id="pz-quit">Leave the war</button></div>
+    </div>
+  </div>
+
+  <div class="veil" id="end" hidden>
+    <div class="card wide" id="end-card">
+      <span class="k" id="end-k">The war is over</span>
+      <h2 id="end-h">Victory</h2>
+      <p id="end-p"></p>
+      <p id="end-note" hidden style="margin-top:10px;padding-left:10px;border-left:2px solid var(--brass)"></p>
+      <table class="stats" id="end-stats"></table>
+      <div class="acts"><button class="btn primary" id="end-again">Fight again</button><button class="btn" id="end-home">Main menu</button></div>
+    </div>
+  </div>
+
+  <div class="loading" id="loading" hidden><b id="ld-h">Mobilising</b><span id="ld-t">Two cities arm for war</span><div class="bar"><i id="ld-bar"></i></div></div>
+  <div id="boot"><b>Ultimatum</b><span id="boot-t">Surveying the valley</span></div>
+  <div id="fatal" hidden></div>
+</div>
+<script>
+// Show a startup failure on the page, where a player can read it out, not only in the console.
+(function () {
+  function show(t) { var f = document.getElementById('fatal'); if (!f || window.__running) return; f.hidden = false; f.textContent += t + '\n'; }
+  window.addEventListener('error', function (e) { var t = e.target; if (t && t !== window && (t.src || t.href)) show('Could not load ' + String(t.src || t.href).split('/').slice(-2).join('/')); else show((e.message || 'Error') + (e.filename ? '  (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && (e.reason.message || e.reason) || 'Error')); });
+  setTimeout(function () { if (!window.__running) show('The game has not started after 20 seconds. Reload the page, and if this stays, tell Claude what it says here.'); }, 20000);
+})();
+</script>
+<script type="module" src="./game/main.js"></script>
+</body>
+</html>
