@@ -19,7 +19,7 @@ Small, focused pull requests get reviewed fastest. For anything big, open an iss
 - New scenarios and maps
 - More vehicles or weapons
 - Smarter AI commanders
-- Performance on low-end laptops
+- A short tutorial for first-time players
 - Key remapping and controller support
 
 Issues labelled **good first issue** are picked for newcomers.
