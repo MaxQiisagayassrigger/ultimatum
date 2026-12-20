@@ -11,6 +11,9 @@ const EYE = 1.68, EYE_C = 1.08, RAD = 0.38, TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10;
 function angTo(a, b, max) { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + clamp(d, -max, max); }
+const PAD_DZ = 0.18;      // a stick resting off centre, or a worn one, must not creep
+function padAxis(v) { const a = Math.abs(v || 0); if (a <= PAD_DZ) return 0; const s = (a - PAD_DZ) / (1 - PAD_DZ); return v < 0 ? -s : s; }
+function padVec(x, y) { const m = Math.hypot(x, y); if (!m || m <= PAD_DZ) return [0, 0]; const s = Math.min(1, (m - PAD_DZ) / (1 - PAD_DZ)) / m; return [x * s, y * s]; }
 
 // where each kind of weapon sits in view: from the hip, and raised to the eye
 const POSE = { gun: { hip: [0.15, -0.162, -0.38], ads: [0, -0.0835, -0.27] }, sniper: { hip: [0.15, -0.162, -0.38], ads: [0, -0.085, -0.16] }, pistol: { hip: [0.13, -0.15, -0.34], ads: [0, -0.066, -0.3] }, launcher: { hip: [0.2, -0.15, -0.3], ads: [0.07, -0.105, -0.22] }, mortar: { hip: [0.17, -0.2, -0.34], ads: [0.12, -0.17, -0.3] }, flamer: { hip: [0.17, -0.2, -0.36], ads: [0.09, -0.15, -0.32] }, revolver: { hip: [0.13, -0.15, -0.34], ads: [0, -0.07, -0.3] }, faust: { hip: [0.19, -0.13, -0.34], ads: [0.075, -0.075, -0.26] }, gl: { hip: [0.15, -0.17, -0.38], ads: [0, -0.1, -0.3] } };
@@ -22,6 +25,7 @@ export class Soldier {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.eye = EYE; this.alive = false; this.id = 0; this.hp = 0; this.lastHp = 0;
     this.keys = {}; this.mdx = 0; this.mdy = 0; this.fire = false; this.fireEdge = false; this.ads = false; this.adsT = 0; this.crouch = false; this.onGround = true; this.swim = false;
     this.stick = [0, 0]; this.touchSprint = false;
+    this.padMove = [0, 0]; this.padLook = [0, 0]; this.padSprint = false; this.padPrev = []; this.padAds = false;
     this.cls = 0; this.slots = ['garand', 'bazooka']; this.w = 0; this.mag = [8, 1]; this.rockets = 4; this.lobs = []; this.cool = 0; this.reload = 0; this.swapT = 0; this.spread = 0; this.kick = 0; this.rp = 0; this.ry = 0; this.bobT = 0; this.land = 0; this.regenR = 0; this.regenG = 0; this.gcool = 0; this.flash = 0;
     this.tank = null; this.tcool = 0; this.myRockets = []; this.myGren = []; this.pending = []; this.near = 0; this.nearT = 0; this.deadT = 0; this.killer = -1; this.hurt = 0; this.hurtDir = null; this.sway = [0, 0]; this.fov = 74; this.time = 0;
     // the weapon in your hands: Blender models, sleeves in your army's cloth, bare steel shinier than wood and leather
@@ -57,7 +61,7 @@ export class Soldier {
   }
   get klass() { return CLASSES[this.cls] || CLASSES[0]; }
   hideGuns() { for (const m of this.vm) m.visible = false; this.sc.vmOn = false; }
-  reset() { this.alive = false; this.id = 0; this.tank = null; this.sc.drive = null; this.sc.myHero = 0; this.myRockets.length = 0; this.myGren.length = 0; this.pending.length = 0; this.keys = {}; this.fire = false; this.ads = false; this.deadT = 0; this.hurt = 0; this.lobs.length = 0; for (const m of this.gMesh) m.visible = false; }
+  reset() { this.alive = false; this.id = 0; this.tank = null; this.sc.drive = null; this.sc.myHero = 0; this.myRockets.length = 0; this.myGren.length = 0; this.pending.length = 0; this.keys = {}; this.fire = false; this.ads = false; this.deadT = 0; this.hurt = 0; this.lobs.length = 0; for (const m of this.gMesh) m.visible = false; this.padPrev = []; this.padMove = [0, 0]; this.padLook = [0, 0]; this.padSprint = false; this.padAds = false; }
 
   // ---------------------------------------------------------------- input (the page calls these)
   // Without a mouse: the arrow keys look, Enter or / fires (hold), . raises and lowers the sights, E snaps onto the nearest enemy in view.
@@ -86,6 +90,36 @@ export class Soldier {
     const a = this.gun; if (this.reload > 0 || this.mag[this.w] >= a.mag) return;
     if (a.kind && a.kind !== 'flame' && this.rockets <= 0) return;
     this.reload = a.reload; this.g.audio.play('reload');
+  }
+
+  // ---------------------------------------------------------------- gamepad
+  // The standard mapping, polled every frame: left stick moves, right stick looks, RT fires.
+  // Buttons go through key() so the pad does exactly what the keyboard does: A jumps (and is held for a
+  // vehicle's second weapon), B crouches and drops flares, X reloads, Y swaps, LB cooks a grenade for as
+  // long as it is held, RB uses a vehicle. LT aims while held; clicking the right stick snaps onto the
+  // nearest enemy in view. Nothing is pressed while the map, a menu or a pause is up, and letting go of
+  // a button (or the pad vanishing) releases everything it was holding.
+  pollGamepad() {
+    let gp = null;
+    try { if (typeof navigator !== 'undefined' && navigator.getGamepads) for (const p of navigator.getGamepads()) if (p && p.connected !== false) { gp = p; if (p.mapping === 'standard') break; } } catch (e) { gp = null; }
+    const live = !!gp && this.g.hud && this.g.hud.playing && !this.g.hud.picking;
+    const down = [];
+    for (let i = 0; i < 16; i++) { const b = live && gp.buttons ? gp.buttons[i] : null; down[i] = !!(b && (b.pressed || b.value > 0.25)); }
+    const ax = (i) => live && gp.axes ? gp.axes[i] || 0 : 0;
+    const mv = padVec(ax(0), ax(1)); this.padMove = [mv[0], -mv[1]]; this.padSprint = down[10] || Math.hypot(ax(0), ax(1)) > 0.92;
+    this.padLook = [padAxis(ax(2)), -padAxis(ax(3))];
+    const prev = this.padPrev || [];
+    const tap = (i) => down[i] && !prev[i], letGo = (i) => !down[i] && prev[i];
+    if (down[6] && !this.padAds) { this.ads = true; this.padAds = true; } else if (!down[6] && this.padAds) { this.ads = false; this.padAds = false; }      // LT aim, held
+    if (tap(7)) this.key('Enter', true); else if (letGo(7)) this.key('Enter', false);          // RT fire
+    if (tap(0)) this.key('Space', true); else if (letGo(0)) this.key('Space', false);         // A jump, second weapon
+    if (tap(1)) this.key('KeyC', true); else if (letGo(1)) this.key('KeyC', false);           // B crouch, flares
+    if (tap(2)) this.key('KeyR', true); else if (letGo(2)) this.key('KeyR', false);           // X reload
+    if (tap(3)) this.wheel();                                                                  // Y swap weapon
+    if (tap(4)) this.key('KeyG', true); else if (letGo(4)) this.key('KeyG', false);           // LB grenade: hold to aim, let go to throw
+    if (tap(5)) this.key('KeyF', true); else if (letGo(5)) this.key('KeyF', false);           // RB use
+    if (tap(11)) this.snapAim();                                                               // R3 snap onto the nearest enemy in view
+    this.padPrev = down;
   }
 
   // ---------------------------------------------------------------- what the simulation tells us
@@ -127,12 +161,14 @@ export class Soldier {
 
   // ---------------------------------------------------------------- per frame
   update(dt) {
-    const sc = this.sc, cam = this.cam, fx = sc.fx, K = this.keys; this.time += dt;
+    const sc = this.sc, cam = this.cam, fx = sc.fx, K = this.keys; this.time += dt; this.pollGamepad();
     const sens = 0.0022 * (this.g.settings.sens || 1) * (this.adsT > 0.5 ? Math.max(0.18, (this.tank ? 38 : this.gun.fov) / 74 * 0.9) : 1);
     if (this.mdx || this.mdy) this.mouseAt = this.time;
     { const lx = (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0), ly = (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0);      // the arrow keys: slow at first, so a tap is a small correction
-      if (lx || ly) { this.kbT = Math.min(1, (this.kbT || 0) + dt * 2.4); this.kbAt = this.time; const ads = this.adsT > 0.5, rate = ((ads ? 0.16 : 0.45) + (ads ? 1.05 : 2.45) * this.kbT * this.kbT) * (this.g.settings.sens || 1) * this.assist(dt, true); this.yaw -= lx * rate * dt; this.pitch = clamp(this.pitch + ly * rate * 0.7 * dt, -1.45, 1.45); }
-      else { this.kbT = 0; if (this.time - (this.kbAt || -9) < 0.6 || this.time - (this.kfAt || -9) < 0.6) this.assist(dt, false); }      // the lean goes on for a moment after a turn or a shot from the keyboard
+      const px = this.padLook[0], py = this.padLook[1];      // the right stick looks, in proportion to how far it is pushed
+      if (px || py) { const ads = this.adsT > 0.5, rate = (ads ? 0.85 : 2.3) * (this.g.settings.sens || 1) * this.assist(dt, true); this.yaw -= px * rate * dt; this.pitch = clamp(this.pitch + py * rate * 0.7 * dt, -1.45, 1.45); this.padAt = this.time; }
+      else if (lx || ly) { this.kbT = Math.min(1, (this.kbT || 0) + dt * 2.4); this.kbAt = this.time; const ads = this.adsT > 0.5, rate = ((ads ? 0.16 : 0.45) + (ads ? 1.05 : 2.45) * this.kbT * this.kbT) * (this.g.settings.sens || 1) * this.assist(dt, true); this.yaw -= lx * rate * dt; this.pitch = clamp(this.pitch + ly * rate * 0.7 * dt, -1.45, 1.45); }
+      else { this.kbT = 0; if (this.time - (this.kbAt || -9) < 0.6 || this.time - (this.padAt || -9) < 0.6 || this.time - (this.kfAt || -9) < 0.6) this.assist(dt, false); }      // the lean goes on for a moment after a turn or a shot from the keyboard
       if (this.snap) { const sn = this.snap, k = Math.min(1, dt / Math.max(0.001, sn.t)); let dy = sn.yaw - this.yaw; dy -= Math.round(dy / 6.28319) * 6.28319; this.yaw += dy * k; this.pitch = clamp(this.pitch + (sn.pitch - this.pitch) * k, -1.45, 1.45); sn.t -= dt; if (sn.t <= 0) this.snap = null; } }
     this.yaw -= this.mdx * sens; this.pitch = clamp(this.pitch - this.mdy * sens, -1.45, 1.45); this.sway[0] += (clamp(-this.mdx * 0.0006, -0.04, 0.04) - this.sway[0]) * Math.min(1, dt * 10); this.sway[1] += (clamp(this.mdy * 0.0006, -0.04, 0.04) - this.sway[1]) * Math.min(1, dt * 10); this.mdx = this.mdy = 0;
     const sk = fx.shake, shx = rnd(-sk, sk), shy = rnd(-sk, sk);
@@ -153,10 +189,10 @@ export class Soldier {
     }
     if (this.tank) return this.updateTank(dt, shx, shy);
     // --- on foot
-    const p = this.pos, v = this.vel, f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + this.stick[1], s = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + this.stick[0];
+    const p = this.pos, v = this.vel, f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + this.stick[1] + this.padMove[1], s = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + this.stick[0] + this.padMove[0];
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); let wx = -sy * f + cy * s, wz = -cy * f - sy * s; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
     let gy = sc.groundY(p.x, p.z); const wy = sc.waterY; this.swim = gy < wy - 1.3;
-    const sprint = (K.ShiftLeft || this.touchSprint) && f > 0.5 && !this.ads && !this.crouch && !this.swim && this.reload <= 0;
+    const sprint = (K.ShiftLeft || this.touchSprint || this.padSprint) && f > 0.5 && !this.ads && !this.crouch && !this.swim && this.reload <= 0;
     const sp = (this.swim ? 2.7 : this.crouch ? 2.3 : this.ads ? 2.9 : sprint ? 7.9 : 4.7) * (this.gun.heavy ? 0.86 : 1), grip = this.onGround || this.swim ? 13 : 2.2;
     v.x += (wx * sp - v.x) * Math.min(1, grip * dt); v.z += (wz * sp - v.z) * Math.min(1, grip * dt);
     const hs = Math.hypot(v.x, v.z), n = Math.max(1, Math.ceil(hs * dt / 0.22));
@@ -441,7 +477,7 @@ export class Soldier {
   updateTank(dt, shx, shy) {
     const sc = this.sc, cam = this.cam, fx = sc.fx, K = this.keys, t = this.tank, C = t.C, u = this.sim.um.get(t.id);
     this.hideGuns(); this.scoped = false;
-    const thr = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + this.stick[1], turn = (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0) - this.stick[0];
+    const thr = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + this.stick[1] + this.padMove[1], turn = (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0) - this.stick[0] - this.padMove[0];
     const fly = C.mode === 'fly', W = WORLD_W * S, H = WORLD_H * S;
     if (fly) {                                    // the mouse says where to go; the aircraft banks round to it
       let want = this.yaw + Math.PI / 2, wp = Math.max(-0.8, Math.min(0.62, this.pitch));
