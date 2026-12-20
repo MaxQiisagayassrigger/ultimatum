@@ -209,12 +209,16 @@ export const MAPS = {
     sc: { cause: 'the fight for the last streets', sides: [
       { base: 'ruins', tech: TECH_ALL, units: { rifle: 12, flame: 3, bazooka: 3, mortar: 2, tank: 2, atgun: 1 }, stip: 16, cap: 62, mix: 1 },
       { base: 'ruins', tech: TECH_ALL, units: { rifle: 12, flame: 3, bazooka: 3, mortar: 2, tank: 2, atgun: 1 }, stip: 16, cap: 62, mix: 1 }] } },
+  crossing:{ name: 'The Crossing', note: 'One bridge over the river. West forces it; East holds the far bank', curve: -4.5, bridges: [[28, 31]], water: 1, groves: 7, mid: 2,
+    sc: { cause: 'the fight for the bridge', hold: [1, 9000], sides: [
+      { base: 'assault', tech: TECH_ALL, units: { rifle: 8, bazooka: 3, flame: 3, mortar: 3, tank: 3, atgun: 2, arty: 1, howitzer: 1, fighter: 1, bomber: 1 }, waves: [320, 26, ['rifle', 'tank', 'rifle', 'bazooka', 'flame', 'rifle', 'mortar', 'arty', 'rifle', 'tank']], stip: 11, cap: 66, mix: 3 },
+      { base: 'bridgehead', tech: TECH_ALL, units: { rifle: 13, bazooka: 3, flame: 2, mortar: 3, atgun: 5, arty: 3, howitzer: 1, tank: 3, fighter: 2, attack: 1 }, stip: 24, cap: 66, tough: 1.8, stance: 1, mix: 1 }] } },
   strait: { name: 'The Strait', note: 'Two coasts and the sea between them. Ships, coast guns and aircraft decide it', curve: 0, bridges: [], water: 0, sea2: [35, 68], groves: 4, mid: 0,
     sc: { cause: 'the closing of the strait', sides: [
       { base: 'port', tech: TECH_ALL, units: { rifle: 5, atgun: 1, arty: 1, howitzer: 1, destroyer: 3, cruiser: 1, fighter: 2, bomber: 1, attack: 1, hbomber: 1 }, stip: 24, cap: 66, mix: 4 },
       { base: 'port', tech: TECH_ALL, units: { rifle: 5, atgun: 1, arty: 1, howitzer: 1, destroyer: 3, cruiser: 1, fighter: 2, bomber: 1, attack: 1, hbomber: 1 }, stip: 24, cap: 66, mix: 4 }] } },
 };
-export const MAP_KEYS = ['coast', 'strait', 'trench', 'steppe', 'heights', 'ruins', 'valley', 'twin', 'bridge', 'plain', 'forest'];
+export const MAP_KEYS = ['coast', 'strait', 'trench', 'steppe', 'heights', 'ruins', 'crossing', 'valley', 'twin', 'bridge', 'plain', 'forest'];
 export const LOOK_KEYS = ['dusk', 'summer', 'desert', 'overcast', 'winter', 'night'];
 export const LOOK_NAMES = { dusk: 'Dusk', summer: 'Summer noon', desert: 'Desert evening', overcast: 'Grey autumn', winter: 'Winter', night: 'Night' };
 

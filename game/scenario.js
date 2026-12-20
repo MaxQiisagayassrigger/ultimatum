@@ -1,4 +1,4 @@
-// game/scenario.js — battles that do not start from two cities: a beach landing, trench lines, a tank battle, a hill fortress, a ruined town.
+// game/scenario.js — battles that do not start from two cities: a beach landing, trench lines, a tank battle, a hill fortress, a ruined town, a river crossing.
 // A scenario replaces the City Hall of a side with field works and troops already in place. Everything is placed in the west's coordinates
 // and mirrored for the east, and uses only the simulation's own random numbers, so both players get the same battlefield.
 
@@ -71,6 +71,23 @@ const BASES = {
     for (const z of [8, 28, 50]) put(sim, p, 'battery', 30, z); for (const z of [14, 22, 36, 44]) put(sim, p, 'cannon', 33, z); for (const [x, z] of [[24, 26], [26, 12], [26, 46], [14, 18], [14, 42]]) put(sim, p, 'flak', x, z);
     for (const [x, z] of [[29, 24], [29, 34]]) put(sim, p, 'turret', x, z);
     return [24, 29.5];
+  },
+  // an assault camp on the near bank: artillery and engineers massed west of the river, the road to the bridge kept open
+  assault(sim, p) {
+    put(sim, p, 'camp', 10, 28); put(sim, p, 'depot', 7, 22); put(sim, p, 'depot', 7, 35); put(sim, p, 'depot', 13, 20); put(sim, p, 'barracks', 15, 23); put(sim, p, 'barracks', 15, 35); put(sim, p, 'warfactory', 6, 28); put(sim, p, 'airfield', 8, 15); put(sim, p, 'radar', 5, 20); put(sim, p, 'flak', 13, 26); put(sim, p, 'flak', 18, 33);
+    put(sim, p, 'battery', 34, 24); put(sim, p, 'battery', 34, 33); put(sim, p, 'cannon', 38, 20); put(sim, p, 'cannon', 38, 38); put(sim, p, 'turret', 28, 25); put(sim, p, 'turret', 28, 34);
+    for (let x = 14; x <= 48; x++) road(sim, p, x, 29); for (let z = 23; z <= 36; z++) road(sim, p, 34, z);
+    return [24, 29.5];
+  },
+  // a bridgehead on the far bank: bunkers, wire and sandbags along the river, batteries covering the one bridge, the camp behind
+  bridgehead(sim, p) {
+    put(sim, p, 'camp', 18, 29); put(sim, p, 'depot', 14, 23); put(sim, p, 'depot', 14, 35); put(sim, p, 'depot', 21, 20); put(sim, p, 'barracks', 22, 24); put(sim, p, 'barracks', 22, 35); put(sim, p, 'barracks', 24, 29); put(sim, p, 'warfactory', 12, 28); put(sim, p, 'warfactory', 19, 36); put(sim, p, 'airfield', 9, 14); put(sim, p, 'radar', 6, 19); put(sim, p, 'flak', 15, 26);
+    for (const [z, t] of [[9, 'turret'], [16, 'cannon'], [23, 'turret'], [36, 'turret'], [43, 'cannon'], [50, 'turret']]) put(sim, p, t, 45, z);
+    put(sim, p, 'cannon', 44, 26); put(sim, p, 'turret', 44, 33);
+    put(sim, p, 'battery', 41, 21); put(sim, p, 'battery', 41, 36); put(sim, p, 'battery', 38, 29); put(sim, p, 'flak', 40, 23); put(sim, p, 'flak', 40, 36); put(sim, p, 'flak', 36, 29);
+    for (let z = 4; z <= 55; z++) { if ((z < 26 || z > 33) && z % 9 !== 4) put(sim, p, 'wire', 47, z); if (z % 6 > 2) put(sim, p, 'wall', 46, z); }
+    for (let x = 16; x <= 47; x++) road(sim, p, x, 29); for (let z = 10; z <= 48; z++) road(sim, p, 42, z);
+    return [30, 29.5];
   },
   // half of a shelled town: streets, shells of houses, a few buildings still standing, strongpoints at the corners
   ruins(sim, p) {
