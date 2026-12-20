@@ -30,7 +30,7 @@ const COLS = 40;
 // name, country, the kind of ground a battle there is fought on, weather, starting divisions, factories, fortress
 const PROV = {
   e: ['England', 'uk', 'ruins', 'overcast', 4, 2, 1], s: ['Scotland', 'uk', 'heights', 'overcast', 2, 1, 0], i: ['Ireland', 'ie', 'trench', 'overcast', 1, 0, 0],
-  F: ['Northern France', 'fr', 'trench', 'overcast', 5, 2, 2], f: ['Southern France', 'fr', 'steppe', 'summer', 3, 1, 0], B: ['Belgium', 'be', 'trench', 'overcast', 2, 1, 1], N: ['Netherlands', 'nl', 'trench', 'overcast', 2, 1, 0],
+  F: ['Northern France', 'fr', 'trench', 'overcast', 5, 2, 2], f: ['Southern France', 'fr', 'steppe', 'summer', 3, 1, 0], B: ['Belgium', 'be', 'trench', 'overcast', 2, 1, 1], N: ['Netherlands', 'nl', 'crossing', 'overcast', 2, 1, 0],
   G: ['Rhineland', 'de', 'ruins', 'overcast', 5, 3, 2], g: ['Bavaria', 'de', 'heights', 'summer', 3, 1, 0], P: ['Prussia', 'de', 'ruins', 'dusk', 6, 2, 1], A: ['Austria', 'de', 'heights', 'summer', 3, 1, 0], C: ['Bohemia', 'de', 'trench', 'dusk', 3, 2, 0], Q: ['East Prussia', 'de', 'trench', 'winter', 3, 0, 1],
   D: ['Denmark', 'dk', 'trench', 'overcast', 1, 0, 0], n: ['Norway', 'no', 'heights', 'winter', 2, 0, 0], S: ['Sweden', 'se', 'trench', 'winter', 3, 1, 0], L: ['Finland', 'fi', 'trench', 'winter', 3, 0, 1],
   p: ['Western Poland', 'pl', 'steppe', 'dusk', 4, 1, 0], o: ['Eastern Poland', 'pl', 'steppe', 'overcast', 2, 0, 0], b: ['Baltic States', 'bs', 'trench', 'winter', 2, 0, 0],
